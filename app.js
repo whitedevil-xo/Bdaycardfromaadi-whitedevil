@@ -105,6 +105,12 @@ ${[100, 150, 200].map((x, i) => `<g transform="translate(${x} ${i === 1 ? 39 : 5
 // Add the clips between the existing pages without changing their order.
 const moments = [
   {
+    after: 0,
+    src: "videos/Message.mp4",
+    title: "For you, Mitthuu",
+    line: "Letter kholne se pehle, kuch kehna hai tujhe. ♡",
+  },
+  {
     after: 2,
     src: "videos/hearts.mp4",
     title: "Us, under a sky of hearts",
@@ -138,8 +144,8 @@ for (let j = moments.length - 1; j >= 0; j--) {
     kind: "moment",
     html: `
  <div class="reel ${m.wide ? "wide" : ""}">
- <div class="movie"><video playsinline preload="auto" aria-label="${m.title}"></video><div class="track"><i></i></div></div>
- <div class="reelText"><small>A BIRTHDAY FILM  ·  0${j + 1} / 04</small>
+ <div class="movie"><video playsinline preload="auto" aria-label="${m.title}"></video><div class="seekRow"><span class="elapsed">0:00</span><input class="seek" type="range" aria-label="Seek video" min="0" max="1" step="0.01" value="0" disabled><span class="length">0:00</span></div></div>
+ <div class="reelText"><small>A BIRTHDAY FILM  ·  0${j + 1} / 0${moments.length}</small>
  <h2><em>${m.title}</em></h2><p>${m.line}</p>
  <div class="controls"><button class="toggle">Play</button>${m.silent ? "" : '<button class="volume">Mute</button>'}<button class="replay">↻ Replay</button></div>
  <button class="pill" id="next">Skip to next page →</button>
@@ -150,7 +156,9 @@ function setupMovie() {
   const clip = stage.querySelector("video"),
     toggle = stage.querySelector(".toggle"),
     volume = stage.querySelector(".volume"),
-    bar = stage.querySelector(".track i");
+    bar = stage.querySelector(".seek"),
+    elapsed = stage.querySelector(".elapsed"),
+    length = stage.querySelector(".length");
   const next = stage.querySelector("#next");
   let advance;
   function cancel() {
@@ -171,15 +179,43 @@ function setupMovie() {
   clip.onpause = () => {
     toggle.textContent = "Play";
   };
-  clip.ontimeupdate = () => {
-    bar.style.transform =
-      "scaleX(" + (clip.currentTime / clip.duration || 0) + ")";
+  const clock = seconds => Math.floor(seconds/60)+":"+String(Math.floor(seconds%60)).padStart(2,"0");
+  let dragging = false;
+  function display(time) {
+    elapsed.textContent = clock(time);
+    bar.setAttribute("aria-valuetext",clock(time)+" of "+length.textContent);
+  }
+  function sync() {
+    if (!dragging) {
+      bar.value = clip.currentTime;
+      display(clip.currentTime);
+    }
+  }
+  clip.ondurationchange = clip.onloadedmetadata = () => {
+    if (!Number.isFinite(clip.duration) || clip.duration <= 0) return;
+    bar.max = clip.duration;
+    bar.disabled = false;
+    length.textContent = clock(clip.duration);
+    sync();
   };
+  bar.onpointerdown = event => {
+    cancel();
+    dragging = true;
+    bar.setPointerCapture(event.pointerId);
+  };
+  bar.onlostpointercapture = () => { dragging = false; sync(); };
+  bar.oninput = () => {
+    cancel();
+    clip.currentTime = bar.valueAsNumber;
+    display(clip.currentTime);
+    next.textContent = "Skip to next page →";
+  };
+  clip.ontimeupdate = clip.onseeked = sync;
   clip.onended = () => {
     next.textContent = "Continue →";
     toggle.textContent = "Play";
     advance = setTimeout(() => {
-      if (clip.isConnected && clip.ended) move(1);
+      if (!dragging && clip.isConnected && clip.ended) move(1);
     }, 1400);
   };
   clip.onerror = () => {
